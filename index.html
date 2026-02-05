@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>365 Discipline Analyzer</title>
+
+<style>
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+}
+
+body{
+  background:#ffffff;
+  color:#000000;
+  height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+
+.container{
+  width:92%;
+  max-width:1000px;
+  text-align:center;
+}
+
+.time{
+  font-size:46px;
+  font-weight:600;
+  color:#ff4fa3;
+}
+
+.info,.battery{
+  font-size:14px;
+  color:#555;
+  margin-top:4px;
+}
+
+.summary{
+  margin-top:10px;
+  font-size:15px;
+  font-weight:500;
+  color:#000;
+}
+
+.grid{
+  margin:20px auto;
+  display:grid;
+  grid-template-columns:repeat(25,10px);
+  gap:6px;
+  justify-content:center;
+}
+
+.dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#e5e5e5;
+}
+
+.focused{
+  background:#ff4fa3;
+}
+
+.wasted{
+  background:#ff4fa3;
+}
+
+.section{
+  text-align:left;
+  margin-top:16px;
+}
+
+.section h3{
+  font-size:15px;
+  margin-bottom:6px;
+  color:#000;
+}
+
+input,textarea{
+  width:100%;
+  background:#ffffff;
+  color:#000000;
+  border:1px solid #999;
+  padding:8px;
+  outline:none;
+}
+
+input:disabled,
+textarea:disabled{
+  opacity:0.5;
+  cursor:not-allowed;
+}
+
+.history{
+  font-size:13px;
+  color:#333;
+  margin-top:6px;
+}
+
+.locked{
+  margin-top:8px;
+  font-size:13px;
+  color:#ff4fa3;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+  <div class="time" id="time"></div>
+  <div class="info" id="date"></div>
+  <div class="battery" id="battery"></div>
+
+  <div class="summary" id="summary"></div>
+  <div class="grid" id="grid"></div>
+
+  <div class="section">
+    <h3>Focused Hours Today (0–24)</h3>
+    <input type="number" id="hours" min="0" max="24">
+  </div>
+
+  <div class="section">
+    <h3>Today's Tasks</h3>
+    <textarea id="tasks" placeholder="What did you actually work on today?"></textarea>
+  </div>
+
+  <div class="locked" id="lockMsg"></div>
+
+  <div class="section">
+    <h3>Last 7 Days</h3>
+    <div class="history" id="history"></div>
+  </div>
+</div>
+
+<script>
+const grid=document.getElementById("grid");
+const summary=document.getElementById("summary");
+const timeEl=document.getElementById("time");
+const dateEl=document.getElementById("date");
+const batteryEl=document.getElementById("battery");
+const tasksEl=document.getElementById("tasks");
+const hoursEl=document.getElementById("hours");
+const historyEl=document.getElementById("history");
+const lockMsg=document.getElementById("lockMsg");
+
+const REQUIRED=8;
+const TOTAL=365;
+const today=new Date().toISOString().slice(0,10);
+const hourNow=new Date().getHours();
+
+let data=JSON.parse(localStorage.getItem("discipline365"))||{};
+if(!data[today]) data[today]={hours:0,tasks:""};
+
+hoursEl.value=data[today].hours;
+tasksEl.value=data[today].tasks;
+
+/* 🔒 LOCK AFTER MIDNIGHT */
+if(hourNow===0){
+  hoursEl.disabled=true;
+  tasksEl.disabled=true;
+  lockMsg.textContent="Editing locked. Day closed at midnight.";
+}
+
+/* SAVE */
+hoursEl.oninput=tasksEl.oninput=()=>{
+  data[today]={hours:+hoursEl.value||0,tasks:tasksEl.value};
+  localStorage.setItem("discipline365",JSON.stringify(data));
+  render();
+};
+
+function dayOfYear(){
+  const n=new Date();
+  const s=new Date(n.getFullYear(),0,0);
+  return Math.floor((n-s)/(1000*60*60*24));
+}
+
+function render(){
+  grid.innerHTML="";
+  let disciplined=0,wasted=0;
+  const todayNum=dayOfYear();
+
+  for(let i=1;i<=TOTAL;i++){
+    const dot=document.createElement("div");
+    dot.className="dot";
+
+    if(i<=todayNum){
+      const d=new Date(new Date().getFullYear(),0,i)
+        .toISOString().slice(0,10);
+
+      if(data[d] && data[d].hours>=REQUIRED){
+        dot.classList.add("focused");
+        disciplined++;
+      }else{
+        dot.classList.add("wasted");
+        wasted++;
+      }
+    }
+    grid.appendChild(dot);
+  }
+
+  const score=Math.round((disciplined/(disciplined+wasted||1))*100);
+  summary.textContent=
+    `Day ${todayNum}/365 | Disciplined ${disciplined} | Wasted ${wasted} | AI Score ${score}%`;
+
+  historyEl.innerHTML="";
+  Object.keys(data).slice(-7).reverse().forEach(d=>{
+    historyEl.innerHTML+=`${d} → ${data[d].hours}h<br>`;
+  });
+}
+
+function updateTime(){
+  const n=new Date();
+  timeEl.textContent=
+    String(n.getHours()).padStart(2,"0")+":"+
+    String(n.getMinutes()).padStart(2,"0");
+  dateEl.textContent=n.toDateString();
+}
+
+if(navigator.getBattery){
+  navigator.getBattery().then(b=>{
+    const u=()=>batteryEl.textContent=`Battery: ${Math.floor(b.level*100)}%`;
+    u();b.addEventListener("levelchange",u);
+  });
+}
+
+render();
+updateTime();
+setInterval(updateTime,60000);
+</script>
+
+</body>
+</html>
